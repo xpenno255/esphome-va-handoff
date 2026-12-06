@@ -1,0 +1,44 @@
+# Adds the va_handoff component and an `external_wake` API action to a voice satellite.
+#
+# Home Assistant calls esphome.<device>_external_wake with:
+#   wake_word  the phrase to report for this run (what Home Assistant verifies)
+#   late_ms    how long ago the wake word ended, in milliseconds (0 if unknown)
+#
+# Substitutions (override in your device file if yours differ):
+#   va_handoff_ref               release of this repository
+#   va_handoff_voice_assistant   id of the voice_assistant component
+#   va_handoff_wake_word_id      wake word id reported with the run
+#   va_handoff_mute_switch       switch that mutes the microphone; the action does nothing while it is on
+substitutions:
+  va_handoff_ref: v1.0.0
+  va_handoff_voice_assistant: va
+  va_handoff_wake_word_id: alexa
+  va_handoff_mute_switch: mic_mute_switch
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/xpenno255/esphome-va-handoff
+      ref: ${va_handoff_ref}
+    components: [va_handoff]
+
+va_handoff:
+
+api:
+  actions:
+    - action: external_wake
+      variables:
+        wake_word: string
+        late_ms: int
+      then:
+        - if:
+            condition:
+              and:
+                - switch.is_off: ${va_handoff_mute_switch}
+                - not:
+                    voice_assistant.is_running:
+            then:
+              - lambda: |-
+                  va_handoff::mark_detection(id(${va_handoff_voice_assistant}), "${va_handoff_wake_word_id}", late_ms < 0 ? 0 : (uint32_t) late_ms);
+              - voice_assistant.start:
+                  wake_word: !lambda return wake_word;
